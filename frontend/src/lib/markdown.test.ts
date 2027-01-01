@@ -208,13 +208,24 @@ describe("renderMarkdown: table of contents", () => {
     ]);
   });
 
-  /** A contents panel that includes every h4 stops being a summary. */
-  it("excludes h1 and h4 and deeper", async () => {
+  /**
+   * h2, h3 and h4 are section, subsection and topic — as deep as the prose
+   * styles visually distinguish, and the three levels `TocEntry["depth"]` and
+   * the rail's indent map are both built around. h1 is the article title, which
+   * is rendered outside the body and would be a contents entry pointing at the
+   * page you are already on. h5 and below are dropped: past three levels the
+   * panel stops reading as a map.
+   */
+  it("lists h2 through h4 and excludes h1, h5 and deeper", async () => {
     const { toc } = await renderMarkdown(
-      ["# One", "## Two", "#### Four", "##### Five"].join("\n\n"),
+      ["# One", "## Two", "### Three", "#### Four", "##### Five", "###### Six"].join("\n\n"),
     );
 
-    expect(toc.map((entry) => entry.text)).toEqual(["Two"]);
+    expect(toc).toEqual([
+      { id: "two", text: "Two", depth: 2 },
+      { id: "three", text: "Three", depth: 3 },
+      { id: "four", text: "Four", depth: 4 },
+    ]);
   });
 
   /**
