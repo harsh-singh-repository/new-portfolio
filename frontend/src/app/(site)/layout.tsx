@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 
-import { SiteFooter } from "@/components/layout/site-footer";
+import { SiteFooter, SiteFooterFallback } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 
 /**
@@ -25,7 +25,14 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
         <main id="main" className="flex-1">
           {children}
         </main>
-        <SiteFooter />
+        {/*
+         * The footer's profile read must not gate the page above it. Suspending
+         * here lets the header and the page stream while the footer resolves;
+         * it sits below the fold, so it fills in unseen.
+         */}
+        <Suspense fallback={<SiteFooterFallback />}>
+          <SiteFooter />
+        </Suspense>
       </div>
     </>
   );

@@ -12,6 +12,7 @@ function remotePatterns(): NonNullable<NonNullable<NextConfig["images"]>["remote
     // GitHub profile avatars and repository social images.
     { protocol: "https", hostname: "avatars.githubusercontent.com" },
     { protocol: "https", hostname: "raw.githubusercontent.com" },
+    { protocol: "https", hostname: "api.harshx.dev" },
     // Spotify album artwork CDN.
     { protocol: "https", hostname: "i.scdn.co" },
   ];
@@ -36,6 +37,15 @@ function remotePatterns(): NonNullable<NonNullable<NextConfig["images"]>["remote
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+
+  experimental: {
+    /*
+     * Rewrite `import { X } from "lucide-react"` to the single icon module.
+     * Both packages are large barrel files re-exporting thousands of icons, so
+     * without this a handful of icons pulls the barrel into the client graph.
+     */
+    optimizePackageImports: ["lucide-react", "@icons-pack/react-simple-icons"],
+  },
 
   /*
    * Drop `X-Powered-By: Next.js`.

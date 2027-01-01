@@ -1,5 +1,8 @@
+import { cache } from "react";
+
 import { fetchAllPages, MAX_PAGE_SIZE } from "@/lib/api/paginate";
-import { serverFetchOptional } from "@/lib/server-api";
+import { CACHE_TAGS, PUBLIC_REVALIDATE_SECONDS } from "@/lib/cache-tags";
+import { serverFetchOptional, serverFetchPageOptional, type ServerPage } from "@/lib/server-api";
 import type { ComponentCategory, ComponentSummary } from "@/types/content";
 
 /** Public component library reads. Only published entries are returned. */
@@ -24,20 +27,27 @@ export interface ComponentListParams {
   pageSize?: number;
 }
 
-export async function fetchComponentsOnServer(
+/** One page of components, pagination metadata included. */
+function fetchComponentsPageOnServer(
   params?: ComponentListParams,
-): Promise<ComponentSummary[]> {
+): Promise<ServerPage<ComponentSummary>> {
   const query = new URLSearchParams();
   if (params?.category) query.set("category", params.category);
   if (params?.search) query.set("search", params.search);
   query.set("page", String(params?.page ?? 1));
   query.set("pageSize", String(params?.pageSize ?? MAX_PAGE_SIZE));
 
-  return (
-    (await serverFetchOptional<ComponentSummary[]>(`/components?${query.toString()}`, {
-      noStore: true,
-    })) ?? []
-  );
+  return serverFetchPageOptional<ComponentSummary>(`/components?${query.toString()}`, {
+    revalidate: PUBLIC_REVALIDATE_SECONDS,
+    tags: [CACHE_TAGS.components],
+  });
+}
+
+export async function fetchComponentsOnServer(
+  params?: ComponentListParams,
+): Promise<ComponentSummary[]> {
+  const { items } = await fetchComponentsPageOnServer(params);
+  return items;
 }
 
 /**
@@ -50,17 +60,26 @@ export async function fetchComponentsOnServer(
 export function fetchAllComponentsOnServer(
   params?: ComponentListParams,
 ): Promise<ComponentSummary[]> {
-  return fetchAllPages((page, pageSize) => fetchComponentsOnServer({ ...params, page, pageSize }));
+  return fetchAllPages((page, pageSize) =>
+    fetchComponentsPageOnServer({ ...params, page, pageSize }),
+  );
 }
 
-export function fetchComponentBySlugOnServer(slug: string): Promise<ComponentDetail | null> {
-  return serverFetchOptional<ComponentDetail>(`/components/${slug}`, { noStore: true });
-}
+/** Deduplicated per render — `generateMetadata` and the page body both read it. */
+export const fetchComponentBySlugOnServer = cache(function fetchComponentBySlugOnServer(
+  slug: string,
+): Promise<ComponentDetail | null> {
+  return serverFetchOptional<ComponentDetail>(`/components/${slug}`, {
+    revalidate: PUBLIC_REVALIDATE_SECONDS,
+    tags: [CACHE_TAGS.components],
+  });
+});
 
 export async function fetchRelatedComponentsOnServer(slug: string): Promise<ComponentSummary[]> {
   return (
     (await serverFetchOptional<ComponentSummary[]>(`/components/${slug}/related`, {
-      noStore: true,
+      revalidate: PUBLIC_REVALIDATE_SECONDS,
+      tags: [CACHE_TAGS.components],
     })) ?? []
   );
 }
@@ -68,7 +87,8 @@ export async function fetchRelatedComponentsOnServer(slug: string): Promise<Comp
 export async function fetchComponentCategoriesOnServer(): Promise<CategoryCount[]> {
   return (
     (await serverFetchOptional<CategoryCount[]>("/components/categories", {
-      noStore: true,
+      revalidate: PUBLIC_REVALIDATE_SECONDS,
+      tags: [CACHE_TAGS.components],
     })) ?? []
   );
 }

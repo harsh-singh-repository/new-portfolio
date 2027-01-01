@@ -32,6 +32,19 @@ function publishedWhere(query?: ListComponentsQuery): Prisma.ComponentWhereInput
   return where;
 }
 
+/** Columns a summary needs. `usageExample` and `previewConfig` are excluded. */
+const SUMMARY_SELECT = {
+  id: true,
+  slug: true,
+  name: true,
+  description: true,
+  category: true,
+  registryRef: true,
+  dependencies: true,
+  featured: true,
+  position: true,
+} satisfies Prisma.ComponentSelect;
+
 export async function listPublishedComponents(
   query: ListComponentsQuery,
 ): Promise<{ items: ComponentSummaryDto[]; meta: PaginationMeta }> {
@@ -41,6 +54,7 @@ export async function listPublishedComponents(
   const [rows, total] = await prisma.$transaction([
     prisma.component.findMany({
       where,
+      select: SUMMARY_SELECT,
       orderBy: [{ category: "asc" }, { position: "asc" }, { name: "asc" }],
       skip,
       take,
@@ -86,6 +100,7 @@ export async function getRelatedComponents(
       category: component.category,
       id: { not: component.id },
     },
+    select: SUMMARY_SELECT,
     orderBy: [{ position: "asc" }, { name: "asc" }],
     take: limit,
   });

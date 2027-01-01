@@ -21,16 +21,27 @@ import { cn } from "@/lib/utils";
 export function Reveal({
   children,
   delay = 0,
+  variant = "blur",
   className,
 }: {
   children: ReactNode;
   /** Stagger in range-percent. Small values (4–8) read best. */
   delay?: number;
+  /**
+   * `blur` is the house style: blur out to sharp as the block arrives.
+   *
+   * `lift` is the plain fade-and-rise, and exists for one concrete reason —
+   * `filter` makes an element the containing block for `position: fixed`
+   * descendants, which silently breaks any overlay rendered inside. Use it to
+   * wrap live component previews, which mount arbitrary registry components
+   * including modals.
+   */
+  variant?: "blur" | "lift";
   className?: string;
 }) {
   return (
     <div
-      className={cn("reveal", className)}
+      className={cn("reveal", variant === "blur" && "reveal-blur", className)}
       style={delay ? ({ "--reveal-shift": `${delay}%` } as CSSProperties) : undefined}
     >
       {children}

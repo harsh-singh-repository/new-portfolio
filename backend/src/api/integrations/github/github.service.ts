@@ -85,15 +85,49 @@ async function classify(
   return { status: "unavailable", reason };
 }
 
-/** Mark a successful sync, clearing any recorded failure. */
-async function markSynced(): Promise<void> {
-  await prisma.integration
+/**
+ * How often the sync marker is allowed to hit the database.
+ *
+ * `lastSyncedAt` is read by the integrations dashboard, where "synced within
+ * the last minute" and "synced just now" are the same answer.
+ */
+const SYNC_WRITE_INTERVAL_MS = 60_000;
+
+let lastSyncWriteAt = 0;
+let syncWriteInFlight = false;
+
+/**
+ * Mark a successful sync, clearing any recorded failure.
+ *
+ * Deliberately neither awaited nor written per call. Previously every
+ * successful read upserted this row and awaited it — including reads served
+ * entirely from the in-memory cache, which otherwise touch nothing. Because
+ * `getActivitySummary` fans out to all three readers at once, a single
+ * homepage render issued three concurrent upserts against the same row: they
+ * serialize on a row lock and each costs a write transaction against a
+ * database in another region, all on the response's critical path.
+ *
+ * Throttling collapses that to at most one write a minute, and dropping the
+ * `await` takes it off the path entirely — a failed marker must not affect
+ * the data that was already fetched successfully.
+ */
+function markSynced(): void {
+  const now = Date.now();
+  if (syncWriteInFlight || now - lastSyncWriteAt < SYNC_WRITE_INTERVAL_MS) return;
+
+  lastSyncWriteAt = now;
+  syncWriteInFlight = true;
+
+  void prisma.integration
     .upsert({
       where: { provider: "GITHUB" },
       create: { provider: "GITHUB", status: "CONNECTED", lastSyncedAt: new Date() },
       update: { status: "CONNECTED", lastSyncedAt: new Date(), lastError: null },
     })
-    .catch(() => undefined);
+    .catch(() => undefined)
+    .finally(() => {
+      syncWriteInFlight = false;
+    });
 }
 
 async function loadRepositories(): Promise<GithubRepositoryDto[]> {
@@ -109,7 +143,7 @@ export async function getRepositories(): Promise<GithubRepositoriesResult> {
     const repositories = await cache.resolve(REPOS_KEY, env.CACHE_TTL_GITHUB, loadRepositories, {
       staleOnError: true,
     });
-    await markSynced();
+    markSynced();
     return { status: "ready", repositories };
   } catch (error) {
     const { status, reason } = await classify(error, "repositories");
@@ -139,7 +173,7 @@ export async function getProfile(): Promise<GithubProfileResult> {
       { staleOnError: true },
     );
 
-    await markSynced();
+    markSynced();
     return { status: "ready", profile };
   } catch (error) {
     const { status, reason } = await classify(error, "profile");
@@ -179,7 +213,7 @@ export async function getContributions(): Promise<GithubContributionsResult> {
       { staleOnError: true },
     );
 
-    await markSynced();
+    markSynced();
     return { status: "ready", contributions };
   } catch (error) {
     const { status, reason } = await classify(error, "contributions");

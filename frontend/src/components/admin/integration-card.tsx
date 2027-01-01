@@ -19,7 +19,7 @@ const PROVIDERS: Record<
   SPOTIFY: {
     name: "Spotify",
     Icon: SiSpotify,
-    blurb: "Currently playing and recently played tracks.",
+    blurb: "Live playback state and transport controls for the homepage player.",
   },
 };
 
@@ -40,12 +40,16 @@ export function IntegrationCard({ integration }: { integration: IntegrationSumma
   const { name, Icon, blurb } = PROVIDERS[integration.provider];
 
   /**
-   * Four states, not two.
+   * Five states, not two.
    *
-   * "Connected with a recorded error" is the one that matters: credentials are
-   * valid and stored, but calls are failing. Showing a green "Connected" there
-   * is actively misleading — the widget is dead and the dashboard would be
-   * claiming everything is fine.
+   * "Connected with a recorded error" is the one that matters most:
+   * credentials are valid and stored, but calls are failing. Showing a green
+   * "Connected" there is actively misleading — the widget is dead and the
+   * dashboard would be claiming everything is fine.
+   *
+   * "Limited scope" is the quiet cousin of that: everything reads as healthy
+   * and only the playback controls are dead, which is invisible from here
+   * unless it is said outright.
    */
   const state = !integration.configured
     ? { label: "Not configured", dot: "bg-content-faint", text: "text-content-muted" }
@@ -53,7 +57,9 @@ export function IntegrationCard({ integration }: { integration: IntegrationSumma
       ? { label: "Not authorized", dot: "bg-accent-red", text: "text-accent-red" }
       : integration.lastError
         ? { label: "Connected, failing", dot: "bg-accent-red", text: "text-accent-red" }
-        : { label: "Connected", dot: "bg-accent-green", text: "text-accent-green" };
+        : integration.needsReauthorization
+          ? { label: "Limited scope", dot: "bg-accent-red-soft", text: "text-accent-red-soft" }
+          : { label: "Connected", dot: "bg-accent-green", text: "text-accent-green" };
 
   // Spotify needs a browser round trip through Spotify's consent screen, so
   // this is a plain link rather than a fetch. The admin session authorizes it.
@@ -98,6 +104,14 @@ export function IntegrationCard({ integration }: { integration: IntegrationSumma
           </Button>
         )}
       </div>
+
+      {integration.needsReauthorization && (
+        <p className="mt-3 rounded border border-accent-red-soft/25 bg-accent-red/5 px-2.5 py-2 font-mono text-[0.6875rem] leading-relaxed text-accent-red-soft/90">
+          This connection was authorized before playback control existed, and Spotify does not widen
+          a grant on refresh. The homepage player can read what is playing but cannot control it.
+          Reconnect to grant the missing scope.
+        </p>
+      )}
 
       {integration.lastError && (
         <p className="mt-3 rounded border border-accent-red/25 bg-accent-red/5 px-2.5 py-2 font-mono text-[0.6875rem] leading-relaxed break-words text-accent-red/90">

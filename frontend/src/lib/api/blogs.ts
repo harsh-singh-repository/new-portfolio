@@ -1,6 +1,9 @@
+import { cache } from "react";
+
 import { request } from "@/lib/api-client";
 import { fetchAllPages } from "@/lib/api/paginate";
-import { serverFetchOptional } from "@/lib/server-api";
+import { CACHE_TAGS, PUBLIC_REVALIDATE_SECONDS } from "@/lib/cache-tags";
+import { serverFetchOptional, serverFetchPageOptional, type ServerPage } from "@/lib/server-api";
 import type { BlogPostSummary, BlogTag } from "@/types/content";
 
 /** Public blog reads. Only published, non-future-dated posts are returned. */
@@ -42,32 +45,49 @@ export function fetchBlogs(params?: BlogListParams): Promise<BlogPostSummary[]> 
   return request<BlogPostSummary[]>({ url: `/blogs${toQuery(params)}`, method: "GET" });
 }
 
-/** Server reads bypass the data cache for the same reason the rest do. */
+/** One page of posts, pagination metadata included. */
+function fetchBlogsPageOnServer(params?: BlogListParams): Promise<ServerPage<BlogPostSummary>> {
+  return serverFetchPageOptional<BlogPostSummary>(`/blogs${toQuery(params)}`, {
+    revalidate: PUBLIC_REVALIDATE_SECONDS,
+    tags: [CACHE_TAGS.blogs],
+  });
+}
+
+/** Cached and tagged like the rest of the public reads. */
 export async function fetchBlogsOnServer(params?: BlogListParams): Promise<BlogPostSummary[]> {
-  return (
-    (await serverFetchOptional<BlogPostSummary[]>(`/blogs${toQuery(params)}`, {
-      noStore: true,
-    })) ?? []
-  );
+  const { items } = await fetchBlogsPageOnServer(params);
+  return items;
 }
 
 /** Every published post across all pages. Used by the sitemap. */
 export function fetchAllBlogsOnServer(params?: BlogListParams): Promise<BlogPostSummary[]> {
-  return fetchAllPages((page, pageSize) => fetchBlogsOnServer({ ...params, page, pageSize }));
+  return fetchAllPages((page, pageSize) => fetchBlogsPageOnServer({ ...params, page, pageSize }));
 }
 
-export function fetchBlogBySlugOnServer(slug: string): Promise<BlogPostDetail | null> {
-  return serverFetchOptional<BlogPostDetail>(`/blogs/${slug}`, { noStore: true });
-}
+/** Deduplicated per render — `generateMetadata` and the page body both read it. */
+export const fetchBlogBySlugOnServer = cache(function fetchBlogBySlugOnServer(
+  slug: string,
+): Promise<BlogPostDetail | null> {
+  return serverFetchOptional<BlogPostDetail>(`/blogs/${slug}`, {
+    revalidate: PUBLIC_REVALIDATE_SECONDS,
+    tags: [CACHE_TAGS.blogs],
+  });
+});
 
 export async function fetchRelatedBlogsOnServer(slug: string): Promise<BlogPostSummary[]> {
   return (
     (await serverFetchOptional<BlogPostSummary[]>(`/blogs/${slug}/related`, {
-      noStore: true,
+      revalidate: PUBLIC_REVALIDATE_SECONDS,
+      tags: [CACHE_TAGS.blogs],
     })) ?? []
   );
 }
 
 export async function fetchBlogTagsOnServer(): Promise<BlogTagWithCount[]> {
-  return (await serverFetchOptional<BlogTagWithCount[]>("/blogs/tags", { noStore: true })) ?? [];
+  return (
+    (await serverFetchOptional<BlogTagWithCount[]>("/blogs/tags", {
+      revalidate: PUBLIC_REVALIDATE_SECONDS,
+      tags: [CACHE_TAGS.blogs],
+    })) ?? []
+  );
 }

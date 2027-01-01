@@ -33,7 +33,7 @@ import type { Root as MdastRoot } from "mdast";
 export interface TocEntry {
   id: string;
   text: string;
-  depth: 2 | 3;
+  depth: 2 | 3 | 4;
 }
 
 export interface RenderedMarkdown {
@@ -71,14 +71,15 @@ const schema: typeof defaultSchema = {
  * Done on the mdast rather than by scanning the source with a regex, because
  * a `#` inside a fenced code block is not a heading and a regex cannot tell.
  *
- * Only h2 and h3 are listed: a contents panel that includes every h4 stops
- * being a summary.
+ * h2 through h4 are listed — section, subsection and topic — which is as deep
+ * as the prose styles visually distinguish. h5 and below are omitted: past
+ * three levels the panel stops reading as a map.
  */
 function collectToc(tree: MdastRoot, into: TocEntry[]): void {
   const slugger = new GithubSlugger();
 
   visit(tree, "heading", (node) => {
-    if (node.depth !== 2 && node.depth !== 3) return;
+    if (node.depth !== 2 && node.depth !== 3 && node.depth !== 4) return;
 
     const text = mdastToString(node).trim();
     if (!text) return;

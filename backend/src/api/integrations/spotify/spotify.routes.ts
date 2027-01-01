@@ -4,13 +4,20 @@ import {
   disconnectSpotify,
   handleCallback,
   nowPlaying,
+  playbackCommand,
+  playerState,
   recentlyPlayed,
   startAuthorization,
   status,
 } from "@/api/integrations/spotify/spotify.controller";
+import {
+  playbackCommandSchema,
+  playbackParamsSchema,
+} from "@/api/integrations/spotify/spotify.schema";
 import { noStore, publicCache } from "@/middleware/cache-control";
 import { requireTrustedOrigin } from "@/middleware/origin-check";
-import { integrationLimiter } from "@/middleware/rate-limit";
+import { integrationLimiter, playbackLimiter } from "@/middleware/rate-limit";
+import { validate } from "@/middleware/validate";
 
 export const spotifyRouter: Router = Router();
 
@@ -21,6 +28,34 @@ export const spotifyRouter: Router = Router();
  */
 spotifyRouter.get("/now-playing", integrationLimiter, publicCache(20, 60), nowPlaying);
 spotifyRouter.get("/recently-played", integrationLimiter, publicCache(120, 300), recentlyPlayed);
+
+/**
+ * Live player state for the mini player.
+ *
+ * `no-store`, unlike the activity endpoints above: the payload carries
+ * `canControl`, which differs between a visitor and the signed-in admin, so a
+ * shared cache would hand one caller's permissions to another. Upstream calls
+ * are protected by the service's 5-second snapshot cache instead of by HTTP.
+ */
+spotifyRouter.get("/player", integrationLimiter, noStore, playerState);
+
+/**
+ * Transport commands.
+ *
+ * Authorization is enforced in the controller, which defaults to an admin
+ * session — these change what is playing on a real device, so they are not
+ * public unless `SPOTIFY_PUBLIC_CONTROLS` says so. `requireTrustedOrigin`
+ * covers CSRF for the cookie-authenticated case, and the action is validated
+ * against an allowlist before the controller sees it.
+ */
+spotifyRouter.post(
+  "/player/:action",
+  playbackLimiter,
+  noStore,
+  requireTrustedOrigin,
+  validate({ params: playbackParamsSchema, body: playbackCommandSchema }),
+  playbackCommand,
+);
 
 /** Connection state. No credentials in the payload, but not worth caching. */
 spotifyRouter.get("/status", integrationLimiter, noStore, status);

@@ -1,6 +1,6 @@
 import { resolveApiBaseUrl } from "@/lib/env";
 import { ApiError, isApiErrorBody } from "@/lib/api-error";
-import type { ApiResponse } from "@/types/api";
+import type { ApiResponse, ApiSuccess, PaginationMeta } from "@/types/api";
 
 /**
  * Server-side data access for Server Components and route handlers.
@@ -27,10 +27,17 @@ export interface ServerFetchOptions {
   signal?: AbortSignal;
 }
 
-export async function serverFetch<TData>(
+/**
+ * Core reader. Returns the whole success envelope rather than just `data`.
+ *
+ * List endpoints carry their `total`/`totalPages` in `meta`, which callers need
+ * in order to request the remaining pages in parallel instead of discovering
+ * the end of the listing by walking until a page comes back short.
+ */
+async function serverFetchEnvelope<TData>(
   path: string,
   options: ServerFetchOptions = {},
-): Promise<TData> {
+): Promise<ApiSuccess<TData>> {
   const { revalidate = 60, tags, cookie, noStore, signal } = options;
   const url = `${resolveApiBaseUrl()}/api${path.startsWith("/") ? path : `/${path}`}`;
 
@@ -87,7 +94,39 @@ export async function serverFetch<TData>(
     });
   }
 
+  return envelope;
+}
+
+export async function serverFetch<TData>(
+  path: string,
+  options: ServerFetchOptions = {},
+): Promise<TData> {
+  const envelope = await serverFetchEnvelope<TData>(path, options);
   return envelope.data;
+}
+
+/** A single page of a listing, with the pagination metadata kept. */
+export interface ServerPage<TItem> {
+  items: TItem[];
+  meta?: PaginationMeta;
+}
+
+/**
+ * Page reader for the exhaustive listing helpers.
+ *
+ * Resolves to an empty page instead of throwing, matching `serverFetchOptional`
+ * — an index page renders what it has rather than failing outright.
+ */
+export async function serverFetchPageOptional<TItem>(
+  path: string,
+  options: ServerFetchOptions = {},
+): Promise<ServerPage<TItem>> {
+  try {
+    const envelope = await serverFetchEnvelope<TItem[]>(path, options);
+    return { items: envelope.data, ...(envelope.meta ? { meta: envelope.meta } : {}) };
+  } catch {
+    return { items: [] };
+  }
 }
 
 /**

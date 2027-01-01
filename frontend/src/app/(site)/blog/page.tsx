@@ -94,11 +94,18 @@ export default async function BlogPage({
           )}
 
           <div className="flex flex-col">
+            {/*
+              Separator classes belong on the Reveal wrapper. Inside it they
+              were on an only child, so `first:` and `last:` matched every row
+              — no bottom borders, and no top padding anywhere.
+            */}
             {listed.map((post, index) => (
-              <Reveal key={post.id} delay={index * 4}>
-                <div className="border-b border-line-subtle py-5 first:pt-0 last:border-0">
-                  <PostCard post={post} />
-                </div>
+              <Reveal
+                key={post.id}
+                delay={index * 4}
+                className="border-b border-line-subtle py-5 first:pt-0 last:border-0"
+              >
+                <PostCard post={post} />
               </Reveal>
             ))}
           </div>

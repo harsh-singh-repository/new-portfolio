@@ -29,7 +29,24 @@ export interface ComponentDetailDto extends ComponentSummaryDto {
   updatedAt: string;
 }
 
-export function toComponentSummaryDto(component: Component): ComponentSummaryDto {
+/**
+ * Exactly the columns a summary reads. Excludes `usageExample` and the
+ * `previewConfig` JSON blob, which only the detail endpoint returns.
+ */
+export type ComponentSummaryRow = Pick<
+  Component,
+  | "id"
+  | "slug"
+  | "name"
+  | "description"
+  | "category"
+  | "registryRef"
+  | "dependencies"
+  | "featured"
+  | "position"
+>;
+
+export function toComponentSummaryDto(component: ComponentSummaryRow): ComponentSummaryDto {
   return {
     id: component.id,
     slug: component.slug,

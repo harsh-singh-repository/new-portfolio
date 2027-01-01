@@ -150,3 +150,40 @@ export interface SpotifyTrack {
   durationMs?: number;
   playedAt?: string;
 }
+
+/** The Spotify device playback is attached to. */
+export interface SpotifyDevice {
+  id: string | null;
+  name: string;
+  /** "Computer", "Smartphone", "Speaker", … */
+  type: string;
+  isActive: boolean;
+  /** True when Spotify forbids API control of this device at all. */
+  isRestricted: boolean;
+  volumePercent: number | null;
+}
+
+/**
+ * Transport actions Spotify currently permits.
+ *
+ * Already inverted from Spotify's `disallows` by the backend, so each field
+ * reads as "this button works" rather than "this button is forbidden".
+ */
+export interface SpotifyAllowedActions {
+  pause: boolean;
+  resume: boolean;
+  next: boolean;
+  previous: boolean;
+  seek: boolean;
+}
+
+/** Why the mini player's transport is, or is not, usable by this visitor. */
+export type SpotifyControlReason =
+  | "ok"
+  | "not-connected"
+  /** Connected, but the stored grant predates the playback-control scope. */
+  | "needs-reauth"
+  /** Controls exist but are restricted to the site owner. */
+  | "admin-only"
+  /** Allowed, but no Spotify device has an open session to command. */
+  | "no-device";

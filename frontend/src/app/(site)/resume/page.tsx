@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 
 import { Container } from "@/components/layout/container";
 import { PageHeader } from "@/components/layout/page-header";
+import { Reveal } from "@/components/motion/reveal";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PlaceholderText } from "@/components/ui/placeholder-text";
@@ -26,13 +27,15 @@ export default async function ResumePage() {
         description="The short version of what I have built and worked on."
       />
 
-      <div className="rounded-lg border border-line-subtle bg-surface-raised p-5">
-        <p className="text-sm leading-relaxed text-content-secondary">
-          <PlaceholderText value={profile.bio} fallback="add a bio from the admin dashboard" />
-        </p>
-      </div>
+      <Reveal>
+        <div className="rounded-lg border border-line-subtle bg-surface-raised p-5">
+          <p className="text-sm leading-relaxed text-content-secondary">
+            <PlaceholderText value={profile.bio} fallback="add a bio from the admin dashboard" />
+          </p>
+        </div>
+      </Reveal>
 
-      <div className="mt-3">
+      <Reveal delay={5} className="mt-3">
         {profile.resumeUrl ? (
           <div className="rounded-lg border border-line-subtle bg-surface-raised p-5">
             <p className="text-sm text-content-secondary">
@@ -51,7 +54,7 @@ export default async function ResumePage() {
             description="Upload a PDF from the admin dashboard and it will be available here and from the hero. Work history is intentionally not invented in the meantime."
           />
         )}
-      </div>
+      </Reveal>
     </Container>
   );
 }

@@ -30,13 +30,23 @@ export interface RevealProps {
    * position, not to elapsed time.
    */
   delay?: number;
+  /**
+   * `blur` blurs the block out to sharp as it arrives; `lift` is a plain
+   * fade-and-rise.
+   *
+   * Reach for `lift` when the block contains anything positioned `fixed`: an
+   * animated `filter` makes its element the containing block for fixed
+   * descendants, so an overlay inside a blurred wrapper would be positioned
+   * against the wrapper rather than the viewport.
+   */
+  variant?: "blur" | "lift";
   className?: string;
 }
 
-export function Reveal({ children, delay = 0, className }: RevealProps) {
+export function Reveal({ children, delay = 0, variant = "blur", className }: RevealProps) {
   return (
     <div
-      className={cn("reveal", className)}
+      className={cn("reveal", variant === "blur" && "reveal-blur", className)}
       style={delay ? ({ "--reveal-shift": `${delay}%` } as CSSProperties) : undefined}
     >
       {children}
@@ -52,6 +62,11 @@ Add to your global stylesheet:
   to   { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes reveal-in-blur {
+  from { opacity: 0; filter: blur(6px); transform: translateY(6px); }
+  to   { opacity: 1; filter: blur(0);   transform: translateY(0); }
+}
+
 .reveal { --reveal-shift: 0%; }
 
 @supports (animation-timeline: view()) {
@@ -62,6 +77,15 @@ Add to your global stylesheet:
       animation-range: entry calc(2% + var(--reveal-shift))
                        entry calc(55% + var(--reveal-shift));
     }
+
+    .reveal-blur { animation-name: reveal-in-blur; }
   }
 }
+*/
+
+/*
+One sizing rule worth knowing: `entry` is measured against the element's own
+height, so wrapping something much taller than the viewport means its blur
+resolves over its entire height of scrolling. Wrap the individual rows of a
+long list, not the list.
 */

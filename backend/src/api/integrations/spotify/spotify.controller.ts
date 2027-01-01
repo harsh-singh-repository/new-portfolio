@@ -4,15 +4,23 @@ import {
   completeAuthorization,
   createAuthorizationState,
   getNowPlaying,
+  getPlayer,
   getRecentlyPlayed,
   getStatus,
+  runPlaybackCommand,
 } from "@/api/integrations/spotify/spotify.service";
 import { disconnect } from "@/api/integrations/spotify/spotify.tokens";
 import { env, isProduction } from "@/config/env";
 import { logger } from "@/config/logger";
+import { cache } from "@/lib/cache";
 import { safeEqual } from "@/lib/crypto";
 import { ApiError } from "@/utils/api-error";
 import { sendSuccess } from "@/utils/api-response";
+import { validatedBody, validatedParams } from "@/middleware/validate";
+import type {
+  PlaybackCommandBody,
+  PlaybackParams,
+} from "@/api/integrations/spotify/spotify.schema";
 
 const STATE_COOKIE = "spotify_oauth_state";
 const STATE_TTL_MS = 10 * 60_000;
@@ -158,9 +166,58 @@ export const handleCallback: RequestHandler = async (req, res) => {
   }
 };
 
+/**
+ * Gate for changing what is playing.
+ *
+ * Reads are public; writes are not. Only one Spotify account is ever connected
+ * here, so an open control endpoint would let any visitor pause or skip the
+ * music on Harsh's own device. A signed-in admin is the normal path;
+ * `SPOTIFY_PUBLIC_CONTROLS` exists for the deliberate choice to let visitors
+ * play with it.
+ */
+function assertPlaybackAuthorized(req: Request): void {
+  if (env.SPOTIFY_PUBLIC_CONTROLS) return;
+  if (req.admin) return;
+
+  throw ApiError.unauthorized(
+    "Playback control is limited to the site owner. " +
+      "Set SPOTIFY_PUBLIC_CONTROLS=true in backend/.env to open it to visitors.",
+  );
+}
+
 export const nowPlaying: RequestHandler = async (_req, res) => {
   const result = await getNowPlaying();
   sendSuccess(res, result);
+};
+
+/**
+ * Live player state.
+ *
+ * `canControl` depends on who is asking, so this response is per-caller and
+ * must never be shared by a CDN — the route sets `no-store`. Upstream calls
+ * are still absorbed by the service's own short-lived snapshot cache.
+ */
+export const playerState: RequestHandler = async (req, res) => {
+  const result = await getPlayer({ isAdmin: Boolean(req.admin) });
+  sendSuccess(res, result);
+};
+
+export const playbackCommand: RequestHandler = async (req, res) => {
+  assertPlaybackAuthorized(req);
+
+  const { action } = validatedParams<PlaybackParams>(req);
+  const { positionMs, deviceId } = validatedBody<PlaybackCommandBody>(req);
+
+  await runPlaybackCommand(action, {
+    ...(positionMs !== undefined ? { positionMs } : {}),
+    ...(deviceId !== undefined ? { deviceId } : {}),
+  });
+
+  logger.debug({ action, admin: req.admin?.email ?? "public" }, "Spotify playback command");
+
+  // The client refetches immediately; returning the action keeps the response
+  // self-describing without a second round trip to learn what happened.
+  sendSuccess(res, { action });
 };
 
 export const recentlyPlayed: RequestHandler = async (req, res) => {
@@ -181,5 +238,11 @@ export const status: RequestHandler = async (_req, res) => {
 export const disconnectSpotify: RequestHandler = async (req, res) => {
   assertSetupAuthorized(req);
   await disconnect();
+
+  // Cached snapshots and the cached scope set both describe a connection that
+  // no longer exists; without this the player would keep reporting controllable
+  // playback for the rest of their TTL.
+  cache.invalidate("spotify:", { prefix: true });
+
   sendSuccess(res, { disconnected: true });
 };

@@ -59,6 +59,7 @@ export const queryKeys = {
     all: ["spotify"] as const,
     nowPlaying: () => [...queryKeys.spotify.all, "now-playing"] as const,
     recentlyPlayed: () => [...queryKeys.spotify.all, "recently-played"] as const,
+    player: () => [...queryKeys.spotify.all, "player"] as const,
   },
 
   auth: {

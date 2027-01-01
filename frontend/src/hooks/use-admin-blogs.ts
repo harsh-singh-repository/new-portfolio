@@ -11,6 +11,8 @@ import {
   updateAdminBlog,
   type BlogInput,
 } from "@/lib/api/admin-blogs";
+import { revalidatePublicContent } from "@/lib/api/revalidate";
+import { CACHE_TAGS } from "@/lib/cache-tags";
 import { queryKeys } from "@/lib/query-keys";
 
 const BLOG_KEY = [...queryKeys.blogs.all, "admin"] as const;
@@ -35,8 +37,9 @@ export function useAdminTags() {
 /**
  * Shared post-mutation handling.
  *
- * Invalidates the admin lists and refreshes the router. The public blog pages
- * read with `no-store`, so there is no public cache to purge.
+ * Invalidates the admin lists, purges the public blog cache so the edit is
+ * live on the next request, and refreshes the router. Every blog mutation goes
+ * through here, which is what keeps the purge from being forgotten.
  */
 function useBlogMutation<TInput, TResult>(mutationFn: (input: TInput) => Promise<TResult>) {
   const queryClient = useQueryClient();
@@ -45,6 +48,9 @@ function useBlogMutation<TInput, TResult>(mutationFn: (input: TInput) => Promise
   return useMutation({
     mutationFn,
     onSuccess: async () => {
+      // Before `router.refresh()`, which would otherwise re-read stale data.
+      await revalidatePublicContent([CACHE_TAGS.blogs]);
+
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: BLOG_KEY }),
         queryClient.invalidateQueries({ queryKey: TAG_KEY }),

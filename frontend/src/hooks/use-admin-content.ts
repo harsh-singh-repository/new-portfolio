@@ -16,19 +16,23 @@ import {
   type ProfileInput,
   type ProjectInput,
 } from "@/lib/api/admin-content";
+import { revalidatePublicContent } from "@/lib/api/revalidate";
+import { CACHE_TAGS, type CacheTag } from "@/lib/cache-tags";
 import { queryKeys } from "@/lib/query-keys";
 
 /**
  * Admin content hooks.
  *
- * On success each mutation invalidates the relevant admin queries and
- * refreshes the router.
+ * On success each mutation invalidates the relevant admin queries, purges the
+ * public cache tags it touched, and refreshes the router.
  *
- * No public-cache invalidation step is needed: the public pages read their
- * content with `no-store`, so a saved change is visible on the next request
- * with nothing to flush. An earlier version cached those reads and called a
- * Server Action to purge them — it meant a saved edit could still be invisible
- * on the live site, which is the worst outcome a CMS can produce.
+ * The purge is part of this shared wrapper rather than something each mutation
+ * remembers to do. That placement is the point: an earlier version of this
+ * codebase cached the public reads, lost track of which mutations had to purge
+ * what, and was reverted to `no-store` because a saved edit could stay
+ * invisible on the live site. Routing every mutation through here means a new
+ * one cannot be added without its purge — `tags` is required, so forgetting it
+ * is a type error rather than a silent staleness bug.
  */
 
 function useContentMutation<TInput, TResult>(
@@ -37,6 +41,8 @@ function useContentMutation<TInput, TResult>(
     // `readonly` throughout: the query-key factory returns `as const` tuples,
     // which do not satisfy a mutable `unknown[][]`.
     invalidate: readonly (readonly unknown[])[];
+    /** Public cache tags this mutation makes stale. */
+    tags: readonly CacheTag[];
   },
 ) {
   const queryClient = useQueryClient();
@@ -45,6 +51,10 @@ function useContentMutation<TInput, TResult>(
   return useMutation({
     mutationFn,
     onSuccess: async () => {
+      // Purge before refreshing: `router.refresh()` re-renders the server
+      // components, and doing that first would just re-read the stale cache.
+      await revalidatePublicContent(options.tags);
+
       await Promise.all(
         options.invalidate.map((queryKey) => queryClient.invalidateQueries({ queryKey })),
       );
@@ -68,26 +78,28 @@ const PROJECT_KEYS = [[...queryKeys.projects.all, "admin"], queryKeys.admin.over
 export function useCreateProject() {
   return useContentMutation<ProjectInput, unknown>(createAdminProject, {
     invalidate: PROJECT_KEYS,
+    tags: [CACHE_TAGS.projects],
   });
 }
 
 export function useUpdateProject() {
   return useContentMutation<{ id: string; input: Partial<ProjectInput> }, unknown>(
     ({ id, input }) => updateAdminProject(id, input),
-    { invalidate: PROJECT_KEYS },
+    { invalidate: PROJECT_KEYS, tags: [CACHE_TAGS.projects] },
   );
 }
 
 export function useDeleteProject() {
   return useContentMutation<string, unknown>(deleteAdminProject, {
     invalidate: PROJECT_KEYS,
+    tags: [CACHE_TAGS.projects],
   });
 }
 
 export function useReorderProjects() {
   return useContentMutation<Array<{ id: string; position: number }>, unknown>(
     reorderAdminProjects,
-    { invalidate: PROJECT_KEYS },
+    { invalidate: PROJECT_KEYS, tags: [CACHE_TAGS.projects] },
   );
 }
 
@@ -104,6 +116,7 @@ export function useAdminProfile() {
 export function useUpdateProfile() {
   return useContentMutation<ProfileInput, unknown>(updateAdminProfile, {
     invalidate: [[...queryKeys.profile.all, "admin"], queryKeys.admin.overview()],
+    tags: [CACHE_TAGS.profile],
   });
 }
 
@@ -122,6 +135,7 @@ export function useSaveSocialLinks() {
     saveAdminSocialLinks,
     {
       invalidate: [[...queryKeys.socialLinks.all, "admin"], queryKeys.admin.overview()],
+      tags: [CACHE_TAGS.profile],
     },
   );
 }

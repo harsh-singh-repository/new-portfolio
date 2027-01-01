@@ -149,6 +149,21 @@ const envSchema = z
      */
     SPOTIFY_SETUP_TOKEN: optionalString(z.string().min(16)),
 
+    /**
+     * Whether anonymous visitors may drive playback from the mini player.
+     *
+     * Off by default, and that default is the important part. Only one Spotify
+     * account is connected — Harsh's — so an open control endpoint does not let
+     * visitors play their own music, it lets them pause and skip his, on
+     * whatever device he is actually listening on, from anywhere, forever. With
+     * this unset the player still renders for everyone, live, with the controls
+     * shown as unavailable; a signed-in admin gets working transport.
+     *
+     * Turn it on only as a deliberate choice about a toy that strangers can
+     * poke. Reads are public either way.
+     */
+    SPOTIFY_PUBLIC_CONTROLS: booleanish.default(false),
+
     /** Cache lifetimes for proxied third-party data, in seconds. */
     CACHE_TTL_GITHUB: z.coerce.number().int().positive().default(900),
     CACHE_TTL_SPOTIFY_NOW_PLAYING: z.coerce.number().int().positive().default(20),

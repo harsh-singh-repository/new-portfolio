@@ -42,10 +42,20 @@
     "**/*.ts",
     "**/*.tsx",
     ".next/types/**/*.ts",
-    ".next/dev/types/**/*.ts",
-    "**/*.mts"
+    "**/*.mts",
+    ".next/dev/types/**/*.ts"
   ],
+  /*
+   * `.next/dev/types` is deliberately not included.
+   *
+   * Next generates `validator.ts` there with imports it does not always use
+   * (`AppRouteHandlerRoutes` is unused until the app has a route handler), and
+   * `noUnusedLocals` applies compiler-wide — so including it fails the build on
+   * generated code we do not control. `.next/types` above still provides the
+   * route type validation for builds.
+   */
   "exclude": [
-    "node_modules"
+    "node_modules",
+    ".next/dev"
   ]
 }

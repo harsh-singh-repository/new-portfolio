@@ -1,8 +1,12 @@
+"use client";
+
+import { motion, useReducedMotion } from "framer-motion";
 import { ArrowUpRight } from "lucide-react";
 import Image from "next/image";
 
 import { SiGithub } from "@icons-pack/react-simple-icons";
 
+import { sequenceVariants } from "@/components/motion/sequence";
 import { PlaceholderText } from "@/components/ui/placeholder-text";
 import type { Project } from "@/types/content";
 
@@ -13,8 +17,30 @@ import type { Project } from "@/types/content";
  * name, a short description and the tech chips. Missing covers fall back to
  * the same dotted-texture monogram used by the profile avatar, so an
  * unfinished project still looks designed rather than broken.
+ *
+ * The three text blocks are `motion` elements rather than plain tags so they
+ * can be staggered in place, without wrapper `div`s that would change the body
+ * grid and move `mt-auto` off the chip list. With `animated` off they get no
+ * variants at all, which renders them exactly as the plain tags did — the
+ * reveal is opt-in per usage, not a property of the card.
  */
-export function ProjectCard({ project }: { project: Project }) {
+export function ProjectCard({
+  project,
+  /** Join the parent's `sequence` reveal. Off outside the featured grid. */
+  animated = false,
+}: {
+  project: Project;
+  animated?: boolean;
+}) {
+  const reduce = useReducedMotion();
+  /**
+   * No trigger here. The variant label arrives from the card wrapper in
+   * `FeaturedProjects` through Framer Motion's context, so the intervening
+   * plain `article` and `div` are transparent to propagation and these three
+   * elements stagger as that card's variant children.
+   */
+  const item = animated ? sequenceVariants(reduce).item : undefined;
+
   return (
     <article className="group relative flex h-full flex-col overflow-hidden rounded-lg border border-line-subtle bg-surface-raised transition-[border-color,transform] duration-250 ease-out-quint hover:-translate-y-0.5 hover:border-line-strong">
       {/* Cover */}
@@ -45,7 +71,10 @@ export function ProjectCard({ project }: { project: Project }) {
 
       {/* Body */}
       <div className="flex flex-1 flex-col gap-2 p-3.5">
-        <div className="flex items-start justify-between gap-2">
+        {/* Heading. Animated as a row with its own links rather than as a bare
+            `h3`, so the repository and demo affordances do not sit visible
+            beside a name that has not arrived yet. */}
+        <motion.div variants={item} className="flex items-start justify-between gap-2">
           {/* Not a link: per-project detail pages arrive in Phase 5, and
               linking to a route that does not exist yet is worse than not
               linking at all. The repository and demo links below are real. */}
@@ -75,14 +104,14 @@ export function ProjectCard({ project }: { project: Project }) {
               </a>
             )}
           </div>
-        </div>
+        </motion.div>
 
-        <p className="text-xs leading-relaxed text-content-muted">
+        <motion.p variants={item} className="text-xs leading-relaxed text-content-muted">
           <PlaceholderText value={project.description} />
-        </p>
+        </motion.p>
 
         {project.techStack.length > 0 && (
-          <ul className="mt-auto flex flex-wrap gap-1 pt-1">
+          <motion.ul variants={item} className="mt-auto flex flex-wrap gap-1 pt-1">
             {project.techStack.map((tech) => (
               <li
                 key={tech}
@@ -91,7 +120,7 @@ export function ProjectCard({ project }: { project: Project }) {
                 {tech}
               </li>
             ))}
-          </ul>
+          </motion.ul>
         )}
       </div>
     </article>

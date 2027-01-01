@@ -7,7 +7,7 @@ import { ComponentsPreview } from "@/components/home/components-preview";
 import { FeaturedProjects } from "@/components/home/featured-projects";
 import { GithubActivity, type GithubActivityState } from "@/components/home/github-activity";
 import { Hero } from "@/components/home/hero";
-import { SpotifyActivityLive } from "@/components/home/spotify-activity-live";
+import { SpotifyPlayer } from "@/components/home/spotify-player";
 import { TechStack } from "@/components/home/tech-stack";
 import { Container } from "@/components/layout/container";
 import { Section } from "@/components/layout/section";
@@ -85,6 +85,16 @@ export default async function HomePage() {
     <Container className="pb-4">
       <Hero profile={profile} socialLinks={socialLinks} />
 
+      {/* Sits directly under the hero rather than in the Activity section: it
+          is a control, not a statistic, and a transport nobody scrolls to is a
+          transport nobody uses. Not wrapped in `Reveal` — a scroll-driven
+          timeline never fires for an element that is already in view, which
+          would leave it stuck at its first keyframe. It carries its own
+          time-based entrance instead. */}
+      <div className="mt-8">
+        <SpotifyPlayer initialActivity={spotify} />
+      </div>
+
       <div className="mt-16 flex flex-col gap-16">
         <Reveal>
           <Section id="stack" index="01" title="Stack">
@@ -110,20 +120,17 @@ export default async function HomePage() {
           <ComponentsPreview />
         </Section>
 
+        {/* Spotify used to sit here as a second card. It now lives under the
+            hero as a working player, so this section is GitHub alone. */}
         <Section id="activity" index="04" title="Activity">
-          <div className="flex flex-col gap-3">
-            <Reveal>
-              <GithubActivity
-                state={githubState}
-                profile={github.profile}
-                contributions={github.contributions}
-                repositories={github.repositories.slice(0, 4)}
-              />
-            </Reveal>
-            <Reveal delay={6}>
-              <SpotifyActivityLive initialData={spotify} />
-            </Reveal>
-          </div>
+          <Reveal>
+            <GithubActivity
+              state={githubState}
+              profile={github.profile}
+              contributions={github.contributions}
+              repositories={github.repositories.slice(0, 4)}
+            />
+          </Reveal>
         </Section>
       </div>
     </Container>

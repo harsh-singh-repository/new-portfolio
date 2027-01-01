@@ -1,3 +1,5 @@
+import type { ServerPage } from "@/lib/server-api";
+
 /**
  * Exhaustive reads of paginated public listings.
  *
@@ -9,7 +11,13 @@
  * to suggest anything was missing.
  *
  * Asking for the maximum page size instead of looping would only move that
- * silent cut-off from 12 to 50. This walks the pages until one comes back short.
+ * silent cut-off from 12 to 50.
+ *
+ * This reads page 1, takes `totalPages` from the response envelope, and then
+ * requests pages 2..N concurrently. The previous implementation awaited each
+ * page inside the loop and detected the end by waiting for a short page, which
+ * cost one serialized round trip per page — and in this deployment a round trip
+ * is Vercel → Render → Postgres in another region, not a local query.
  */
 
 /** The backend's `MAX_PAGE_SIZE`. Requesting more is a validation error. */
@@ -18,27 +26,31 @@ export const MAX_PAGE_SIZE = 50;
 /**
  * Safety valve.
  *
- * `fetchAllPages` stops when a page is short, so a listing whose length is an
- * exact multiple of the page size costs one extra empty request — fine. This
- * bound exists only so a backend that ignored `page` could not spin forever.
+ * `totalPages` comes from the API, so this bound exists only so a backend that
+ * reported a nonsense total could not make us fan out unboundedly.
  */
 const MAX_PAGES = 40;
 
 export async function fetchAllPages<TItem>(
-  loadPage: (page: number, pageSize: number) => Promise<TItem[]>,
+  loadPage: (page: number, pageSize: number) => Promise<ServerPage<TItem>>,
   pageSize: number = MAX_PAGE_SIZE,
 ): Promise<TItem[]> {
-  const items: TItem[] = [];
+  const first = await loadPage(1, pageSize);
 
-  for (let page = 1; page <= MAX_PAGES; page++) {
-    const batch = await loadPage(page, pageSize);
-    items.push(...batch);
+  /**
+   * No `meta` means the endpoint did not report a total — or the read failed
+   * and resolved to an empty page. Returning page 1 alone is the same
+   * degraded-but-rendering behaviour the old walk had on a failed read.
+   */
+  const totalPages = first.meta?.totalPages ?? 1;
+  if (totalPages <= 1) return first.items;
 
-    // A short page is the last page. A failed read resolves to `[]` in these
-    // helpers, which ends the walk too — the caller renders what it has rather
-    // than failing the page.
-    if (batch.length < pageSize) break;
-  }
+  const remaining = Array.from(
+    { length: Math.min(totalPages, MAX_PAGES) - 1 },
+    (_, index) => index + 2,
+  );
 
-  return items;
+  const rest = await Promise.all(remaining.map((page) => loadPage(page, pageSize)));
+
+  return [...first.items, ...rest.flatMap((batch) => batch.items)];
 }

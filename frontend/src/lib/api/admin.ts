@@ -18,6 +18,12 @@ export interface IntegrationSummary {
   accountLabel: string | null;
   lastSyncedAt: string | null;
   lastError: string | null;
+  /**
+   * Connected on a grant that predates the scopes the site now uses — reads
+   * work, playback commands are refused. Nothing else reports this: `connected`
+   * is true and `lastError` is empty.
+   */
+  needsReauthorization?: boolean;
 }
 
 export function fetchOverview(): Promise<OverviewStats> {

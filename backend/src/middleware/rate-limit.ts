@@ -48,3 +48,20 @@ export const integrationLimiter = createLimiter({
   limit: 60,
   windowMs: 60_000,
 });
+
+/**
+ * Limiter for Spotify playback commands.
+ *
+ * Tighter than the read limiter because each of these changes something real —
+ * the track playing on a physical device — and because a held-down skip button
+ * is indistinguishable from someone hammering the endpoint. 30/min is well
+ * above deliberate use and well below anything that could burn the upstream
+ * quota or make playback unusable.
+ */
+export const playbackLimiter = createLimiter({
+  limit: 30,
+  windowMs: 60_000,
+  handler: (_req, _res, next) => {
+    next(ApiError.tooManyRequests("Too many playback commands. Try again in a moment."));
+  },
+});

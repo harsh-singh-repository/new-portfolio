@@ -20,6 +20,24 @@ const PUBLIC_INCLUDE = {
 } satisfies Prisma.BlogPostInclude;
 
 /**
+ * Columns a summary needs, and no others.
+ *
+ * Notably excludes `content`. Only the detail endpoint returns the markdown
+ * body, so there is no reason for a listing to read it out of the database.
+ */
+const SUMMARY_SELECT = {
+  id: true,
+  slug: true,
+  title: true,
+  description: true,
+  coverImageUrl: true,
+  publishedAt: true,
+  readingMinutes: true,
+  featured: true,
+  tags: { select: { slug: true, name: true }, orderBy: { name: "asc" } },
+} satisfies Prisma.BlogPostSelect;
+
+/**
  * Only published posts are ever reachable publicly. A post with a future
  * `publishedAt` is also withheld, so scheduling a post works simply by
  * setting the date ahead.
@@ -57,7 +75,7 @@ export async function listPublishedPosts(
   const [rows, total] = await prisma.$transaction([
     prisma.blogPost.findMany({
       where,
-      include: PUBLIC_INCLUDE,
+      select: SUMMARY_SELECT,
       orderBy: [{ publishedAt: "desc" }],
       skip,
       take,
@@ -109,7 +127,7 @@ export async function getRelatedPosts(slug: string, limit = 3): Promise<BlogPost
           id: { not: post.id },
           tags: { some: { id: { in: tagIds } } },
         },
-        include: PUBLIC_INCLUDE,
+        select: SUMMARY_SELECT,
         orderBy: [{ publishedAt: "desc" }],
         take: limit,
       })
@@ -122,7 +140,7 @@ export async function getRelatedPosts(slug: string, limit = 3): Promise<BlogPost
   const exclude = [post.id, ...byTag.map((item) => item.id)];
   const filler = await prisma.blogPost.findMany({
     where: { ...publishedWhere(), id: { notIn: exclude } },
-    include: PUBLIC_INCLUDE,
+    select: SUMMARY_SELECT,
     orderBy: [{ publishedAt: "desc" }],
     take: limit - byTag.length,
   });

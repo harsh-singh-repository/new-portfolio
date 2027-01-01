@@ -41,6 +41,13 @@ export interface SpotifyConnectionState {
   accountLabel: string | null;
   lastSyncedAt: Date | null;
   lastError: string | null;
+  /** Scopes the stored grant actually carries, as granted by Spotify. */
+  scopes: string[];
+}
+
+/** Spotify returns the granted scopes as one space-separated string. */
+function parseScopes(scope: string | null | undefined): string[] {
+  return scope ? scope.split(/\s+/).filter(Boolean) : [];
 }
 
 export async function getConnectionState(): Promise<SpotifyConnectionState> {
@@ -54,7 +61,27 @@ export async function getConnectionState(): Promise<SpotifyConnectionState> {
     // The stored message can name an upstream failure; it is only ever shown
     // in the dashboard, never on a public endpoint.
     lastError: row?.lastError ?? null,
+    scopes: parseScopes(row?.scope),
   };
+}
+
+/**
+ * Scopes on the stored grant.
+ *
+ * Read separately from `getConnectionState` because the player endpoint needs
+ * only this, on every poll. Spotify never widens an existing grant on refresh,
+ * so a token issued before the control scopes were added keeps serving reads
+ * and 403s on every command — this is how that is reported as "reconnect"
+ * rather than as a failure.
+ */
+export async function getGrantedScopes(): Promise<string[]> {
+  const row = await prisma.integration.findUnique({
+    where: { provider: PROVIDER },
+    select: { scope: true, refreshToken: true },
+  });
+
+  if (!row?.refreshToken) return [];
+  return parseScopes(row.scope);
 }
 
 /** Persist the result of an authorization or refresh. */

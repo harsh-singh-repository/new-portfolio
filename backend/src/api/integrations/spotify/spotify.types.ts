@@ -40,6 +40,48 @@ export interface SpotifyCurrentlyPlaying {
   currently_playing_type?: string;
 }
 
+export interface SpotifyDeviceObject {
+  id?: string | null;
+  is_active?: boolean;
+  /** True when Spotify forbids API control of this device entirely. */
+  is_restricted?: boolean;
+  name?: string;
+  type?: string;
+  volume_percent?: number | null;
+}
+
+/**
+ * Actions Spotify refuses for the current context.
+ *
+ * A key is present *and true* only when that action is disallowed — Spotify
+ * omits the key when the action is permitted, so absence means "allowed".
+ * `skipping_prev` is disallowed at the start of a context, `pausing` during an
+ * ad, and everything on a restricted device.
+ */
+export interface SpotifyDisallows {
+  pausing?: boolean;
+  resuming?: boolean;
+  skipping_next?: boolean;
+  skipping_prev?: boolean;
+  seeking?: boolean;
+}
+
+/**
+ * `GET /me/player`, which is `currently-playing` plus the device and the
+ * shuffle/repeat/allowed-actions context the mini player needs.
+ */
+export interface SpotifyPlaybackState extends SpotifyCurrentlyPlaying {
+  device?: SpotifyDeviceObject | null;
+  shuffle_state?: boolean;
+  /** "off" | "track" | "context". Anything else is treated as "off". */
+  repeat_state?: string;
+  actions?: { disallows?: SpotifyDisallows };
+}
+
+export interface SpotifyDevicesResponse {
+  devices?: SpotifyDeviceObject[];
+}
+
 export interface SpotifyRecentlyPlayedItem {
   track?: SpotifyTrackObject;
   played_at?: string;

@@ -233,13 +233,13 @@ dynamic read — including the `cookies()` access the admin routes need — to s
 behind an explicit cache directive. We stream with ordinary Suspense
 boundaries instead.
 
-Revisited in Phase 10 and deliberately left off. Its benefit is caching
-component output, but every public page reads profile, project, blog and
-component data with `no-store` *on purpose* — see
-[Why the public pages are not cached](#why-the-public-pages-are-not-cached).
-Turning it on would mean annotating every one of those reads to opt back out
-of the caching we just decided against, in exchange for nothing. It becomes
-worth revisiting only if the no-store decision is ever reversed.
+Left off for now, but the reasoning has changed. It was previously pointless
+because every public read used `no-store` on purpose; those reads are now
+cached and tagged — see
+[How the public pages are cached](#how-the-public-pages-are-cached) — so
+caching component output would compose with the data layer rather than fight
+it. What still has to be worked through is the `cookies()` access the admin
+routes need, which the flag requires to sit behind an explicit directive.
 
 **Express 5 specifics.** `req.query` is a read-only getter, so the `validate()`
 middleware writes parsed input to `req.validated` and controllers read it
@@ -670,9 +670,11 @@ failed refresh serves stale data rather than an error.
 
 ## Spotify integration
 
-The homepage shows what Harsh is listening to, falling back to the most
-recently played track. No Spotify credential ever reaches the browser — the
-backend proxies everything.
+The homepage carries a working mini player under the hero: live playback state,
+a seekable progress bar, and play/pause/next/previous. It falls back to the most
+recently played track when nothing is playing. No Spotify credential ever
+reaches the browser — the backend proxies everything, and a transport command is
+a POST naming an action, never a token.
 
 ### Connecting it
 
@@ -684,8 +686,39 @@ backend proxies everything.
 4. Visit `/api/integrations/spotify/auth?token=<SPOTIFY_SETUP_TOKEN>` and
    approve. The refresh token is encrypted and stored in the database.
 
-Only two scopes are requested — `user-read-currently-playing` and
-`user-read-recently-played`. Nothing can be read or changed beyond that.
+Four scopes are requested: `user-read-currently-playing`,
+`user-read-playback-state`, `user-read-recently-played` and
+`user-modify-playback-state`. Nothing can be read or changed beyond that.
+
+`streaming` is deliberately *not* requested. It exists for the Web Playback
+SDK, which would turn each visitor's browser into a playback device streaming
+from the connected account — wrong for a portfolio, where the point is to show
+and steer the music already playing on Harsh's own device. That needs only the
+Web API.
+
+> **Reconnecting is required after upgrading.** Spotify never widens an
+> existing grant when a refresh token is exchanged, so a connection made before
+> the player gained controls keeps working for reads and refuses every
+> command. The dashboard reports this as **Limited scope** on the Spotify card;
+> press **Reconnect** to grant the missing scope.
+
+### Who can control playback
+
+Reads are public. Writes are not, and that default matters: only one Spotify
+account is ever connected, so an open transport would not let visitors play
+their own music — it would let anyone pause and skip *Harsh's*, on whatever
+device he is actually listening on, from anywhere.
+
+So `POST /api/integrations/spotify/player/:action` requires a signed-in admin
+session. Visitors still get the live player with a moving progress bar and a
+link into Spotify; the transport buttons render disabled, with the reason in
+their tooltip. Set `SPOTIFY_PUBLIC_CONTROLS=true` in `backend/.env` to open the
+controls to everyone — a deliberate choice about a toy strangers can poke, not
+a default.
+
+Commands are additionally rate limited to 30/minute and require a trusted
+`Origin`, and playback control needs Spotify Premium on an unrestricted device;
+a refusal on any of those is reported in the player rather than swallowed.
 
 ### Why the authorize endpoint is gated
 
@@ -733,19 +766,82 @@ flashing a skeleton.
 Projects, the profile and social links are edited from the dashboard. The
 public site reads them live.
 
-### Why the public pages are not cached
+### How the public pages are cached
 
-Server reads of profile and project data use `no-store`, so those pages render
-dynamically.
+Server reads of profile, project, blog and component data are cached and
+tagged (`src/lib/cache-tags.ts`), and the dashboard purges the relevant tag on
+every save via `POST /api/revalidate`, so an edit is live on the next request.
 
-The obvious alternative — cache with a TTL, invalidate on save — was built and
-then removed. It made correctness depend on an invalidation path firing after
-every mutation, and the failure mode is the worst one a CMS has: you save a
-change, the dashboard shows it, and the live site does not. The cost of not
-caching is one indexed Postgres query per page view on a personal portfolio.
-Pages are still fully server-rendered, so nothing about SEO changes, and the
-caching that matters at real traffic is the `s-maxage` the API already sets,
-which a CDN honours in front of both apps.
+This reverses an earlier `no-store` policy, and it is worth recording why that
+policy existed and what changed.
+
+Caching was originally built, then removed, because it made correctness depend
+on an invalidation path firing after every mutation — and the failure mode is
+the worst one a CMS has: you save a change, the dashboard shows it, and the
+live site does not. The replacement reasoning was that not caching costs only
+"one indexed Postgres query per page view", and that the caching which matters
+at real traffic is the `s-maxage` the API sets, "which a CDN honours in front
+of both apps."
+
+**That last premise was not true of the deployed topology.** The frontend runs
+on Vercel, the API on Render, and server-side rendering calls the API over the
+public internet — there is no CDN on that hop, so nothing honoured `s-maxage`.
+`API_INTERNAL_URL` exists for a private hop but cannot help either, because
+Vercel and Render share no private network. The database is Supabase in
+`ap-northeast-1` (Tokyo) while the app region is US-default. So the real cost
+per page view was not one local query; it was several uncached
+Vercel → Render → Tokyo round trips, some of them serialized.
+
+Two things make caching safe now where it was not before:
+
+- **Invalidation is structural, not remembered.** Every content mutation routes
+  through one of three shared wrappers (`useContentMutation`, `useBlogMutation`,
+  `useComponentMutation`). The purge lives in the wrapper, and `tags` is a
+  required option — so a new mutation cannot be added without one, and
+  forgetting it is a type error rather than a silent staleness bug.
+- **There is a backstop.** `PUBLIC_REVALIDATE_SECONDS` bounds the stale window
+  if a purge ever fails to fire, instead of the old behaviour of staying stale
+  until the next deploy.
+
+Tags are deliberately coarse — one per content type, not one per slug. Editing
+a post purges every blog page rather than just that post's. The regeneration is
+free at this size, and per-slug tags invite the exact bug this is meant to
+prevent: a detail page keyed by a slug that changed, or a listing nobody
+remembered to purge alongside the item it lists.
+
+`/blog` and `/components` remain dynamic because they filter on `searchParams`,
+which cannot be prerendered across an unbounded set of query combinations.
+Their *reads* are still cached, so they no longer cross the network per view.
+
+### Known infrastructure costs
+
+Application-level caching removes most per-view latency, but these remain and
+are hosting decisions rather than code:
+
+- **The database is in a different region from the app.** Supabase
+  `aws-0-ap-northeast-1.pooler.supabase.com` (Tokyo) with the app in the Vercel
+  default region (US East). Every *uncached* read — a cache miss, a
+  revalidation, any admin dashboard page — pays a trans-Pacific round trip.
+  There is no `vercel.json` anywhere, so the region is whatever the dashboard
+  says and is not visible in version control. Fixes, in rough order of effort:
+  pin the Vercel region nearer the database; move the Render service nearer it;
+  or recreate the Supabase project in the app's region and migrate the data.
+- **The API appears to be on an ephemeral/free Render tier.** Uploads are
+  documented as not surviving redeploys, which implies the tier that also spins
+  down after ~15 minutes idle. A cold instance takes tens of seconds to wake,
+  against a 10s `connectionTimeoutMillis` and a 15s client timeout — so the
+  first request after an idle period can fail outright rather than merely being
+  slow. Caching hides this from most visitors but not from the revalidation
+  that refills the cache.
+- **Prerendered pages are only as good as the API at build time.** The public
+  readers resolve to `null`/`[]` rather than throwing, so if the API is asleep
+  during a Vercel build, prerendered pages bake in placeholder content and
+  serve it until the first revalidation. Worth considering whether
+  `generateStaticParams`/prerendering should instead fail the build.
+- **Markdown is rendered on every read.** Blog and component pages run the
+  unified/remark/rehype pipeline plus Shiki highlighting per render rather than
+  storing rendered HTML. The data cache now absorbs most of this, but it is CPU
+  on the critical path of an uncached render.
 
 ### Other decisions
 

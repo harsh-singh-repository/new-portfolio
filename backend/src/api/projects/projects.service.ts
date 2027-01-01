@@ -35,6 +35,21 @@ function publishedWhere(query?: ListProjectsQuery): Prisma.ProjectWhereInput {
   return where;
 }
 
+/** Columns a summary needs. `longDescription` stays in the database. */
+const SUMMARY_SELECT = {
+  id: true,
+  slug: true,
+  name: true,
+  description: true,
+  coverImageUrl: true,
+  techStack: true,
+  githubUrl: true,
+  liveUrl: true,
+  featured: true,
+  position: true,
+  publishedAt: true,
+} satisfies Prisma.ProjectSelect;
+
 export async function listPublishedProjects(
   query: ListProjectsQuery,
 ): Promise<{ items: ProjectSummaryDto[]; meta: PaginationMeta }> {
@@ -45,6 +60,7 @@ export async function listPublishedProjects(
   const [rows, total] = await prisma.$transaction([
     prisma.project.findMany({
       where,
+      select: SUMMARY_SELECT,
       orderBy: [{ position: "asc" }, { publishedAt: "desc" }, { createdAt: "desc" }],
       skip,
       take,

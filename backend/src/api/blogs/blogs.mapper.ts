@@ -6,6 +6,27 @@ export type BlogPostWithRelations = BlogPost & {
   author: Pick<Admin, "name"> | null;
 };
 
+/**
+ * Exactly the columns a summary reads.
+ *
+ * Stated as a type so the listing queries can `select` these and nothing else.
+ * Listings previously selected whole rows — including `content`, the full
+ * markdown body of every post — and then dropped it here, so a page of 50
+ * posts transferred megabytes out of the database to render cards that never
+ * show a word of it.
+ */
+export type BlogPostSummaryRow = Pick<
+  BlogPost,
+  | "id"
+  | "slug"
+  | "title"
+  | "description"
+  | "coverImageUrl"
+  | "publishedAt"
+  | "readingMinutes"
+  | "featured"
+> & { tags: Array<Pick<BlogTag, "slug" | "name">> };
+
 export interface BlogTagDto {
   slug: string;
   name: string;
@@ -32,11 +53,11 @@ export interface BlogPostDetailDto extends BlogPostSummaryDto {
   updatedAt: string;
 }
 
-export function toBlogTagDto(tag: BlogTag): BlogTagDto {
+export function toBlogTagDto(tag: Pick<BlogTag, "slug" | "name">): BlogTagDto {
   return { slug: tag.slug, name: tag.name };
 }
 
-export function toBlogPostSummaryDto(post: BlogPostWithRelations): BlogPostSummaryDto {
+export function toBlogPostSummaryDto(post: BlogPostSummaryRow): BlogPostSummaryDto {
   return {
     id: post.id,
     slug: post.slug,

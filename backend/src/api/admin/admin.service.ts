@@ -1,3 +1,4 @@
+import { hasControlScope } from "@/api/integrations/spotify/spotify.client";
 import { getStatus as getSpotifyStatus } from "@/api/integrations/spotify/spotify.service";
 import { env, githubConfigured } from "@/config/env";
 import { prisma } from "@/lib/prisma";
@@ -101,6 +102,16 @@ export interface IntegrationSummary {
   accountLabel: string | null;
   lastSyncedAt: string | null;
   lastError: string | null;
+  /**
+   * Connected, but on a grant that is missing scopes the site now uses.
+   *
+   * Spotify never widens an existing grant when a refresh token is exchanged,
+   * so a connection made before the mini player gained transport controls keeps
+   * serving reads and refuses every command. Nothing looks broken from the
+   * dashboard's usual signals — `connected` is true and there is no
+   * `lastError` — so it is reported explicitly.
+   */
+  needsReauthorization?: boolean;
 }
 
 /**
@@ -140,6 +151,7 @@ export async function getIntegrations(): Promise<IntegrationSummary[]> {
       accountLabel: spotify.accountLabel,
       lastSyncedAt: spotify.lastSyncedAt?.toISOString() ?? null,
       lastError: spotify.lastError,
+      needsReauthorization: spotify.connected && !hasControlScope(spotify.scopes),
     },
   ];
 }
