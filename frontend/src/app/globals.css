@@ -1,0 +1,124 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* ---------------------------------------------------------------------------
+   Design tokens
+   Phase 1 establishes the foundation: surfaces, text ramp, accents, borders and
+   the typographic scale. Phase 2 builds the visual system on top of these.
+   Dark is the default theme; `.light` overrides the same variable names so
+   theme switching never requires component-level branching.
+--------------------------------------------------------------------------- */
+
+@theme {
+  /* Surfaces — near-black base with barely-separated elevations. */
+  --color-surface-base: #0b0b0d;
+  --color-surface-raised: #121215;
+  --color-surface-overlay: #17171b;
+  --color-surface-inset: #0e0e11;
+
+  /* Text ramp — soft white, never pure #fff. */
+  --color-content-primary: #ededf0;
+  --color-content-secondary: #a1a1aa;
+  --color-content-muted: #6b6b76;
+  --color-content-faint: #45454e;
+
+  /* Hairline borders. */
+  --color-line-subtle: #1e1e23;
+  --color-line-default: #26262c;
+  --color-line-strong: #34343c;
+
+  /* Accents — red and purple, used sparingly. */
+  --color-accent-red: #e5484d;
+  --color-accent-red-soft: #ff6369;
+  --color-accent-purple: #8b5cf6;
+  --color-accent-purple-soft: #a78bfa;
+  --color-accent-green: #3dd68c;
+
+  /* Typography */
+  --font-sans: var(--font-sans-stack), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono-stack), ui-monospace, "SFMono-Regular", monospace;
+
+  /* Compact container — the site never spans the full viewport. */
+  --spacing-container: 44rem;
+  --spacing-container-wide: 60rem;
+
+  /* Motion */
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+:root {
+  color-scheme: dark;
+}
+
+:root.light {
+  color-scheme: light;
+
+  --color-surface-base: #fbfbfc;
+  --color-surface-raised: #ffffff;
+  --color-surface-overlay: #ffffff;
+  --color-surface-inset: #f4f4f6;
+
+  --color-content-primary: #17171b;
+  --color-content-secondary: #52525b;
+  --color-content-muted: #7b7b86;
+  --color-content-faint: #a9a9b3;
+
+  --color-line-subtle: #ebebef;
+  --color-line-default: #e0e0e6;
+  --color-line-strong: #cfcfd7;
+
+  --color-accent-red: #d1373c;
+  --color-accent-purple: #7c3aed;
+}
+
+@layer base {
+  * {
+    border-color: var(--color-line-subtle);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--color-surface-base);
+    color: var(--color-content-primary);
+    font-family: var(--font-sans);
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Visible, on-brand focus ring for keyboard users only. */
+  :focus-visible {
+    outline: 2px solid var(--color-accent-purple);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  ::selection {
+    background-color: color-mix(in oklab, var(--color-accent-purple) 35%, transparent);
+    color: var(--color-content-primary);
+  }
+}
+
+/* Honour the OS-level reduced-motion preference globally. Individual
+   components additionally branch on it so Framer Motion skips animation
+   entirely rather than merely running it fast. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

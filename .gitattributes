@@ -1,0 +1,18 @@
+# Normalize line endings so the repo is identical across Windows, macOS and
+# Linux checkouts, and CI diffs stay clean.
+* text=auto eol=lf
+
+# Lockfiles are generated — collapse them in diffs and reviews.
+package-lock.json linguist-generated=true -diff
+
+# Binary assets must never be line-ending converted.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.avif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.pdf binary

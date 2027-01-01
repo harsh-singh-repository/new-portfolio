@@ -1,0 +1,32 @@
+# Local development database only.
+#
+# The frontend and backend are deliberately NOT containerized here — both are
+# meant to run directly with `npm run dev` and deploy independently. This file
+# exists purely so PostgreSQL is one command away on a fresh machine.
+#
+#   docker compose up -d        start
+#   docker compose down         stop (data is preserved in the volume)
+#   docker compose down -v      stop and DELETE all data
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: harsh-portfolio-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: harsh_portfolio
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d harsh_portfolio"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres-data:
+    name: harsh-portfolio-postgres-data

@@ -1,0 +1,53 @@
+{
+  "name": "harsh-portfolio-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Frontend for Harsh Kumar Singh's developer portfolio and component library.",
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start --port 3000",
+    "lint": "eslint",
+    "lint:fix": "eslint --fix",
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write \"src/**/*.{ts,tsx,css,md}\"",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx,css,md}\""
+  },
+  "dependencies": {
+    "@hookform/resolvers": "^7.1.2",
+    "@radix-ui/react-dialog": "^1.3.8",
+    "@radix-ui/react-slot": "^1.5.6",
+    "@radix-ui/react-tabs": "^1.2.8",
+    "@tanstack/react-query": "^5.109.0",
+    "axios": "^1.23.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "framer-motion": "^15.1.0",
+    "lucide-react": "^1.98.0",
+    "next": "16.5.3",
+    "next-themes": "^0.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-hook-form": "^7.94.0",
+    "shiki": "^4.8.3",
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^3.7.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@tanstack/react-query-devtools": "^5.109.0",
+    "@types/node": "^24.10.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^10.17.0",
+    "eslint-config-next": "16.5.3",
+    "prettier": "^3.6.2",
+    "tailwindcss": "4.3.3",
+    "tw-animate-css": "^1.5.0",
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  }
+}

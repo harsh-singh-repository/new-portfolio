@@ -1,0 +1,40 @@
+// Prisma schema — Phase 1 foundation.
+//
+// Only the models needed to boot and authenticate exist here. The full
+// relational design (Profile, Project, BlogPost, BlogTag, Component,
+// SocialLink, Integration) is added in Phase 3.
+//
+// Note: Prisma 7 moved the datasource `url` out of this file. Migrations read
+// it from `prisma.config.ts`; the runtime client connects through the `pg`
+// driver adapter configured in `src/lib/prisma.ts`.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  runtime      = "nodejs"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AdminRole {
+  OWNER
+  EDITOR
+}
+
+/// Dashboard operators. In practice this is a single OWNER row.
+model Admin {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  /// bcrypt hash — never the plaintext password.
+  passwordHash String
+  name         String
+  role         AdminRole @default(OWNER)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@map("admins")
+}

@@ -1,0 +1,42 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023"],
+
+    /* CommonJS output with Node16 resolution: reads package `exports` maps
+       correctly (unlike legacy "node"), and surfaces ESM-only dependencies as
+       compile errors instead of runtime crashes. */
+    "module": "Node16",
+    "moduleResolution": "Node16",
+
+    /* No `baseUrl` — deprecated in TypeScript 7. `paths` resolves relative to
+       this file's directory, which is what we want anyway. */
+    "paths": {
+      "@/*": ["./src/*"]
+    },
+
+    /* Strictness */
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "allowUnreachableCode": false,
+    "forceConsistentCasingInFileNames": true,
+
+    /* Interop */
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+
+    /* This config is for typechecking and for the ESLint type-aware service.
+       Emit settings live in tsconfig.build.json. */
+    "noEmit": true,
+    "incremental": true,
+    "tsBuildInfoFile": "./node_modules/.cache/tsconfig.tsbuildinfo"
+  },
+  "include": ["src/**/*.ts", "prisma.config.ts"],
+  "exclude": ["node_modules", "dist"]
+}
