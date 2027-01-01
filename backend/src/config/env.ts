@@ -177,6 +177,61 @@ const envSchema = z
     }
   });
 
+/** Hostname of a URL, or null when it does not parse. */
+function hostOf(url: string | undefined): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Warn when the session cookie cannot reach the frontend's server-side guard.
+ *
+ * A `Set-Cookie` without a `Domain` attribute is *host-only*: a cookie set by
+ * `api.example.com` is sent back to `api.example.com` and nowhere else. The
+ * admin dashboard needs it somewhere else too — `frontend/src/proxy.ts` and
+ * `getServerAdmin()` both read it from the request arriving at the *site*
+ * origin. When the API is on its own hostname and `SESSION_COOKIE_DOMAIN` is
+ * unset, sign-in succeeds, the cookie is stored, and every subsequent page
+ * render still sees a signed-out visitor — so the dashboard redirects back to
+ * the login form with no error anywhere.
+ *
+ * This is a warning rather than a boot failure because a reverse proxy that
+ * serves the API under the site's own origin is a valid topology with
+ * legitimately differing hostnames here.
+ *
+ * Nothing is logged in development: `localhost:3000` and `localhost:4000`
+ * share a hostname, since cookies ignore the port.
+ */
+function warnOnUnreachableSessionCookie(value: z.infer<typeof envSchema>): void {
+  if (value.NODE_ENV !== "production") return;
+  if (value.SESSION_COOKIE_DOMAIN) return;
+
+  const apiHost = hostOf(value.PUBLIC_API_URL);
+  if (!apiHost) return;
+
+  const siteHosts = value.CORS_ORIGINS.map(hostOf).filter((host): host is string => host !== null);
+  if (siteHosts.length === 0 || siteHosts.includes(apiHost)) return;
+
+  const shared = siteHosts.find(
+    (host) => apiHost.endsWith(`.${host}`) || host.endsWith(`.${apiHost}`),
+  );
+
+  console.warn(
+    `\nSESSION_COOKIE_DOMAIN is not set, but this API (${apiHost}) is on a different ` +
+      `hostname than the site (${siteHosts.join(", ")}).\n` +
+      `The session cookie will be host-only and the dashboard will redirect back to ` +
+      `the login page after a successful sign-in.\n` +
+      (shared
+        ? `Both share the parent domain "${shared}" — set SESSION_COOKIE_DOMAIN=.${shared}\n`
+        : `These are different sites, so a cookie cannot span them. Serve the API under ` +
+          `the site's origin, or move it to a subdomain of "${siteHosts[0]}".\n`),
+  );
+}
+
 function loadEnv() {
   const result = envSchema.safeParse(process.env);
 
@@ -190,6 +245,8 @@ function loadEnv() {
     console.error("Copy backend/.env.example to backend/.env and fill in the required values.\n");
     process.exit(1);
   }
+
+  warnOnUnreachableSessionCookie(result.data);
 
   return result.data;
 }
