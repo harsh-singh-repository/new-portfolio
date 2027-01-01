@@ -17,6 +17,21 @@ const booleanish = z
   .enum(["true", "false", "1", "0"])
   .transform((value) => value === "true" || value === "1");
 
+/**
+ * Optional variable that treats blank as absent.
+ *
+ * A key left empty in `.env` (`GITHUB_TOKEN=`) arrives as `""`, which is
+ * "present" as far as a plain `.optional()` is concerned. Without this, a
+ * blank token would later be sent as an empty `Authorization` header instead
+ * of the integration correctly reporting itself unconfigured.
+ */
+function optionalString(schema: z.ZodType<string> = z.string()) {
+  return z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    schema.optional(),
+  );
+}
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -50,14 +65,55 @@ const envSchema = z
     JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters"),
     JWT_EXPIRES_IN: z.string().default("7d"),
 
+    /**
+     * Base64 of exactly 32 bytes, used to encrypt integration tokens at rest.
+     * Optional: when unset a key is derived from JWT_SECRET via HKDF. Set it
+     * explicitly so rotating the session secret does not invalidate every
+     * stored OAuth token.
+     */
+    ENCRYPTION_KEY: optionalString(),
+
     SESSION_COOKIE_NAME: z.string().default("hks_admin_session"),
     /** Leave unset for localhost; set to the apex domain in production. */
-    SESSION_COOKIE_DOMAIN: z.string().optional(),
+    SESSION_COOKIE_DOMAIN: optionalString(),
+
+    /**
+     * Cookie SameSite policy.
+     *
+     * `lax` is correct and safest whenever the frontend and the API share a
+     * registrable domain — including localhost:3000 and localhost:4000, since
+     * SameSite ignores the port. Only drop to `none` when the API is on a
+     * genuinely different site (a separate hosting domain), and note that
+     * `none` requires HTTPS and leans entirely on the Origin check for CSRF.
+     */
+    SESSION_COOKIE_SAMESITE: z.enum(["lax", "strict", "none"]).default("lax"),
 
     /** Credentials used by `prisma db seed` to create the first admin. */
-    ADMIN_EMAIL: z.email().optional(),
-    ADMIN_PASSWORD: z.string().min(12).optional(),
-    ADMIN_NAME: z.string().optional(),
+    ADMIN_EMAIL: optionalString(z.email()),
+    ADMIN_PASSWORD: optionalString(z.string().min(12)),
+    ADMIN_NAME: optionalString(),
+
+    /**
+     * Directory admin uploads are written to, relative to the backend root.
+     * Local disk is fine for a single instance but does not survive an
+     * ephemeral filesystem — see `src/lib/storage.ts`.
+     */
+    UPLOAD_DIR: z.string().default("uploads"),
+
+    /** Max upload size in bytes. Defaults to 5 MB. */
+    UPLOAD_MAX_BYTES: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(5 * 1024 * 1024),
+
+    /**
+     * Absolute, publicly reachable base URL of this API.
+     *
+     * Used to build URLs for uploaded files. Required in production, where
+     * `localhost` would be stored in the database and served to visitors.
+     */
+    PUBLIC_API_URL: optionalString(z.url()),
 
     RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
     RATE_LIMIT_MAX: z.coerce.number().int().positive().default(120),
@@ -67,16 +123,31 @@ const envSchema = z
     TRUST_PROXY: booleanish.default(false),
 
     // --- GitHub integration (optional) -------------------------------------
-    GITHUB_USERNAME: z.string().optional(),
-    GITHUB_TOKEN: z.string().optional(),
+    GITHUB_USERNAME: optionalString(),
+    GITHUB_TOKEN: optionalString(),
 
     // --- Spotify integration (optional) ------------------------------------
-    SPOTIFY_CLIENT_ID: z.string().optional(),
-    SPOTIFY_CLIENT_SECRET: z.string().optional(),
-    SPOTIFY_REDIRECT_URI: z.url().optional(),
+    SPOTIFY_CLIENT_ID: optionalString(),
+    SPOTIFY_CLIENT_SECRET: optionalString(),
+    SPOTIFY_REDIRECT_URI: optionalString(z.url()),
 
-    /** Where to send the browser after the Spotify OAuth callback resolves. */
-    SPOTIFY_POST_AUTH_REDIRECT: z.url().optional(),
+    /**
+     * Where to send the browser after the Spotify OAuth callback resolves.
+     * When unset, the callback renders its own confirmation page instead.
+     */
+    SPOTIFY_POST_AUTH_REDIRECT: optionalString(z.url()),
+
+    /**
+     * Gate for starting the Spotify OAuth flow.
+     *
+     * Without this, the authorize endpoint is open to the internet and anyone
+     * could complete the flow with their own Spotify account — the callback
+     * would then store their refresh token as the site's, hijacking the
+     * now-playing widget. Required before authorization can be started.
+     *
+     * Phase 4 adds a signed-in admin session as an alternative to this token.
+     */
+    SPOTIFY_SETUP_TOKEN: optionalString(z.string().min(16)),
 
     /** Cache lifetimes for proxied third-party data, in seconds. */
     CACHE_TTL_GITHUB: z.coerce.number().int().positive().default(900),
@@ -92,6 +163,16 @@ const envSchema = z
         code: "custom",
         path: ["CORS_ORIGINS"],
         message: "CORS_ORIGINS must not include localhost in production",
+      });
+    }
+
+    // Without this, uploaded files would be stored with a localhost URL and
+    // served to real visitors as broken images.
+    if (value.NODE_ENV === "production" && !value.PUBLIC_API_URL) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["PUBLIC_API_URL"],
+        message: "PUBLIC_API_URL is required in production so upload URLs are reachable",
       });
     }
   });

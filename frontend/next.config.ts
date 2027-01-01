@@ -37,6 +37,15 @@ function remotePatterns(): NonNullable<NonNullable<NextConfig["images"]>["remote
 const nextConfig: NextConfig = {
   reactStrictMode: true,
 
+  /*
+   * Drop `X-Powered-By: Next.js`.
+   *
+   * Not a vulnerability on its own — but it names the framework and therefore
+   * the CVE list worth trying, on every single response, in exchange for
+   * nothing.
+   */
+  poweredByHeader: false,
+
   // `cacheComponents` (and the `partialPrefetching` that depends on it) is
   // intentionally off. It requires every dynamic read — including the
   // `cookies()` access the admin routes need — to sit behind an explicit cache

@@ -12,6 +12,8 @@ import { logger } from "@/config/logger";
 import { errorHandler } from "@/middleware/error-handler";
 import { notFoundHandler } from "@/middleware/not-found";
 import { globalLimiter } from "@/middleware/rate-limit";
+import { uploadDirectory, uploadPublicPrefix } from "@/lib/storage";
+import { ApiError } from "@/utils/api-error";
 
 /**
  * CORS policy.
@@ -31,7 +33,10 @@ const corsOptions: CorsOptions = {
       return;
     }
     logger.warn({ origin }, "Blocked by CORS");
-    callback(new Error(`Origin ${origin} is not allowed by CORS.`));
+    // An `ApiError` rather than a bare `Error`: the latter reaches the error
+    // handler as an unidentified throw and is reported as a 500, which reads
+    // as "the server broke" when the truth is "your origin is not allowed".
+    callback(ApiError.forbidden(`Origin ${origin} is not allowed.`));
   },
   credentials: true,
   methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
@@ -85,6 +90,32 @@ export function createApp(): Express {
   app.use(express.json({ limit: "1mb" }));
   app.use(express.urlencoded({ extended: true, limit: "1mb" }));
   app.use(cookieParser());
+
+  /**
+   * Uploaded media.
+   *
+   * Served with `nosniff` and an explicit `Content-Disposition` so a stored
+   * file can never be interpreted as HTML or script by the browser — the
+   * classic stored-XSS route for user uploads. Uploads are additionally
+   * restricted to raster images and PDFs by magic-byte inspection at write
+   * time; SVG is refused outright.
+   *
+   * `index: false` prevents directory listing.
+   */
+  app.use(
+    `/${uploadPublicPrefix}`,
+    express.static(uploadDirectory, {
+      index: false,
+      dotfiles: "deny",
+      maxAge: "30d",
+      immutable: true,
+      setHeaders: (res) => {
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Content-Disposition", "inline");
+        res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+      },
+    }),
+  );
 
   app.use("/api", globalLimiter, apiRouter);
 

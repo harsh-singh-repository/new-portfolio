@@ -17,6 +17,13 @@ export interface ServerFetchOptions {
   tags?: string[];
   /** Forward the incoming admin session cookie for authenticated reads. */
   cookie?: string;
+  /**
+   * Bypass the cache entirely.
+   *
+   * Required for anything per-session: a cached `/auth/me` would hand one
+   * admin's identity to the next request that happened to match the key.
+   */
+  noStore?: boolean;
   signal?: AbortSignal;
 }
 
@@ -24,7 +31,7 @@ export async function serverFetch<TData>(
   path: string,
   options: ServerFetchOptions = {},
 ): Promise<TData> {
-  const { revalidate = 60, tags, cookie, signal } = options;
+  const { revalidate = 60, tags, cookie, noStore, signal } = options;
   const url = `${resolveApiBaseUrl()}/api${path.startsWith("/") ? path : `/${path}`}`;
 
   let response: Response;
@@ -34,7 +41,9 @@ export async function serverFetch<TData>(
         Accept: "application/json",
         ...(cookie ? { Cookie: cookie } : {}),
       },
-      next: { revalidate, ...(tags ? { tags } : {}) },
+      ...(noStore
+        ? { cache: "no-store" as const }
+        : { next: { revalidate, ...(tags ? { tags } : {}) } }),
       ...(signal ? { signal } : {}),
     });
   } catch {

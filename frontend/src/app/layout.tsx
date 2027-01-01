@@ -7,6 +7,14 @@ import { siteConfig } from "@/lib/site-config";
 
 import "./globals.css";
 
+/**
+ * Document shell.
+ *
+ * Deliberately contains no site chrome: the public header and footer belong
+ * to the `(site)` route group, and the dashboard has its own. Putting them
+ * here would wrap the admin UI in the public navigation.
+ */
+
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
   title: {
@@ -41,9 +49,6 @@ export const viewport: Viewport = {
   colorScheme: "dark light",
 };
 
-// Props are typed explicitly rather than with Next's generated `LayoutProps`
-// global, so `npm run typecheck` succeeds on a fresh clone without first
-// having to run a build to populate `.next/types`.
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={fontVariables} suppressHydrationWarning>

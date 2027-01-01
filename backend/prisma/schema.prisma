@@ -1,12 +1,8 @@
-// Prisma schema — Phase 1 foundation.
+// Prisma schema.
 //
-// Only the models needed to boot and authenticate exist here. The full
-// relational design (Profile, Project, BlogPost, BlogTag, Component,
-// SocialLink, Integration) is added in Phase 3.
-//
-// Note: Prisma 7 moved the datasource `url` out of this file. Migrations read
-// it from `prisma.config.ts`; the runtime client connects through the `pg`
-// driver adapter configured in `src/lib/prisma.ts`.
+// Prisma 7 moved the datasource `url` out of this file: migrations read it from
+// `prisma.config.ts`, and the runtime client connects through the `pg` driver
+// adapter configured in `src/lib/prisma.ts`.
 
 generator client {
   provider     = "prisma-client"
@@ -19,10 +15,65 @@ datasource db {
   provider = "postgresql"
 }
 
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
 enum AdminRole {
   OWNER
   EDITOR
 }
+
+enum AvailabilityStatus {
+  AVAILABLE
+  OPEN_TO_OFFERS
+  UNAVAILABLE
+}
+
+/// Shared lifecycle for every piece of publishable content.
+/// Public endpoints only ever return PUBLISHED rows.
+enum PublishStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum SocialPlatform {
+  GITHUB
+  LINKEDIN
+  X
+  INSTAGRAM
+  YOUTUBE
+  EMAIL
+  WEBSITE
+}
+
+enum ComponentCategory {
+  BUTTONS
+  CARDS
+  INPUTS
+  NAVIGATION
+  DIALOGS
+  TABLES
+  LAYOUT
+  ANIMATIONS
+  OTHER
+}
+
+enum IntegrationProvider {
+  GITHUB
+  SPOTIFY
+}
+
+enum IntegrationStatus {
+  NOT_CONFIGURED
+  CONNECTED
+  ERROR
+}
+
+// ---------------------------------------------------------------------------
+// Identity
+// ---------------------------------------------------------------------------
 
 /// Dashboard operators. In practice this is a single OWNER row.
 model Admin {
@@ -33,8 +84,214 @@ model Admin {
   name         String
   role         AdminRole @default(OWNER)
   lastLoginAt  DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+
+  /// Session generation, embedded in every issued token.
+  ///
+  /// Bumping it invalidates every token already in the wild, which is what
+  /// makes "sign out everywhere" and password-change revocation actually work.
+  /// A stateless JWT cannot otherwise be withdrawn before it expires.
+  sessionVersion Int @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  blogPosts BlogPost[]
 
   @@map("admins")
+}
+
+/// Site owner's public profile. Exactly one row exists.
+model Profile {
+  id String @id @default(cuid())
+
+  /// Guard column. The unique constraint on a field that is always `true`
+  /// makes "at most one Profile" a database rule rather than a convention the
+  /// service layer has to remember.
+  singleton Boolean @unique @default(true)
+
+  name              String
+  role              String
+  /// Short headline paragraph shown in the hero.
+  intro             String
+  /// Longer biography used on the about/resume surfaces.
+  bio               String
+  location          String
+  email             String
+  availability      AvailabilityStatus @default(AVAILABLE)
+  availabilityLabel String             @default("Available for work")
+  avatarUrl         String?
+  resumeUrl         String?
+  /// External scheduling link behind the "Book a call" action.
+  bookingUrl        String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("profiles")
+}
+
+model SocialLink {
+  id       String         @id @default(cuid())
+  /// One row per platform, so the dashboard edits rather than duplicates.
+  platform SocialPlatform @unique
+  label    String
+  url      String?
+  /// Display order in the hero and footer rows.
+  position Int            @default(0)
+  /// Hidden links stay in the table so their URL is not lost when toggled off.
+  visible  Boolean        @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([visible, position])
+  @@map("social_links")
+}
+
+// ---------------------------------------------------------------------------
+// Content
+// ---------------------------------------------------------------------------
+
+model Project {
+  id              String        @id @default(cuid())
+  slug            String        @unique
+  name            String
+  /// One or two lines, used on cards.
+  description     String
+  /// Optional long-form markdown for the project detail page.
+  longDescription String?
+  coverImageUrl   String?
+  /// Free-form technology labels, e.g. ["Next.js", "Prisma"].
+  techStack       String[]      @default([])
+  githubUrl       String?
+  liveUrl         String?
+  featured        Boolean       @default(false)
+  position        Int           @default(0)
+  status          PublishStatus @default(DRAFT)
+  publishedAt     DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  /// Covers the homepage query: published + featured, ordered by position.
+  @@index([status, featured, position])
+  @@index([status, publishedAt])
+  @@map("projects")
+}
+
+model BlogTag {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  name      String   @unique
+  createdAt DateTime @default(now())
+
+  posts BlogPost[] @relation("BlogPostToBlogTag")
+
+  @@map("blog_tags")
+}
+
+model BlogPost {
+  id            String        @id @default(cuid())
+  slug          String        @unique
+  title         String
+  /// Short summary for listings, cards and meta description fallback.
+  description   String
+  /// Markdown / MDX-compatible source. Rendered and sanitized at read time.
+  content       String
+  coverImageUrl String?
+  status        PublishStatus @default(DRAFT)
+  publishedAt   DateTime?
+  /// Computed from `content` on write so listings need no body text.
+  readingMinutes Int          @default(1)
+  featured      Boolean       @default(false)
+
+  /// SEO overrides. Fall back to title/description when null.
+  seoTitle       String?
+  seoDescription String?
+
+  authorId String?
+  author   Admin?  @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  tags BlogTag[] @relation("BlogPostToBlogTag")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  /// Covers the public listing: published posts, newest first.
+  @@index([status, publishedAt])
+  @@index([status, featured])
+  @@index([authorId])
+  @@map("blog_posts")
+}
+
+/// Published metadata for a component in the library.
+///
+/// The implementation itself is NOT stored here. `registryRef` points at a
+/// version-controlled module under `frontend/src/registry/`, resolved through
+/// a static allowlist — nothing from this table is ever evaluated as code.
+model Component {
+  id          String            @id @default(cuid())
+  slug        String            @unique
+  name        String
+  description String
+  category    ComponentCategory @default(OTHER)
+
+  /// Allowlist key, e.g. "buttons/button". Unique so two entries cannot claim
+  /// the same implementation.
+  registryRef String @unique
+
+  /// npm packages the component needs, e.g. ["framer-motion"].
+  dependencies String[] @default([])
+  /// Optional shell command shown in the installation section.
+  installCommand String?
+  /// Optional usage snippet rendered above the source.
+  usageExample   String?
+
+  /// Declarative preview controls (prop name, type, options, default).
+  /// Data only — interpreted by the preview UI, never executed.
+  previewConfig Json?
+
+  status   PublishStatus @default(DRAFT)
+  featured Boolean       @default(false)
+  position Int           @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, category, position])
+  @@index([status, featured])
+  @@map("components")
+}
+
+// ---------------------------------------------------------------------------
+// Integrations
+// ---------------------------------------------------------------------------
+
+/// Server-side state for a third-party integration.
+///
+/// Token columns hold values encrypted with AES-256-GCM (see
+/// `src/lib/crypto.ts`); the plaintext never leaves the service layer and is
+/// never serialized into an API response.
+model Integration {
+  id       String              @id @default(cuid())
+  provider IntegrationProvider @unique
+  status   IntegrationStatus   @default(NOT_CONFIGURED)
+
+  /// Encrypted. Short-lived; refreshed automatically from `refreshToken`.
+  accessToken     String?
+  /// Encrypted. Long-lived; obtained once through the OAuth flow.
+  refreshToken    String?
+  tokenExpiresAt  DateTime?
+  /// Granted OAuth scopes, for diagnosing permission failures.
+  scope           String?
+  /// Human-readable account identifier shown in the dashboard, e.g. a handle.
+  accountLabel    String?
+  lastSyncedAt    DateTime?
+  /// Last upstream failure, surfaced in the dashboard. Never shown publicly.
+  lastError       String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("integrations")
 }

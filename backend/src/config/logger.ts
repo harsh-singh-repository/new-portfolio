@@ -24,7 +24,14 @@ export const logger = pino({
     ],
     censor: "[redacted]",
   },
-  ...(isDevelopment
+  // Pretty output only when attached to a real terminal.
+  //
+  // pino-pretty runs in a worker that writes to the process's true stdout, so
+  // when the server is launched with its output redirected to a file — a
+  // background run, CI, a task runner — the log is silently lost and the file
+  // is empty. Falling back to plain JSON in that case keeps the output
+  // capturable, which is exactly when it is needed most.
+  ...(isDevelopment && process.stdout.isTTY
     ? {
         transport: {
           target: "pino-pretty",

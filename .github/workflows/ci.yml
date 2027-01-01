@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# A second push to the same branch makes the first run's result irrelevant.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# The two applications are independent npm packages with no shared lockfile, so
+# they are separate jobs that run in parallel rather than steps in one job.
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    env:
+      # `prisma generate` does not connect to anything, but prisma.config.ts
+      # reads DATABASE_URL through `env()`, which throws when it is absent.
+      # No test in this suite touches a database.
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/harsh_portfolio_ci
+      # `src/config/env.ts` validates at import time and exits on a bad config.
+      JWT_SECRET: ci-jwt-secret-that-is-long-enough-to-pass-validation
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - run: npm ci
+
+      # The Prisma client generates into src/generated/ and is gitignored, so
+      # this has to run before anything that typechecks or compiles.
+      - name: Generate Prisma client
+        run: npm run db:generate
+
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
+      - run: npm run build
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    env:
+      # Required at build time: src/lib/env.ts validates both and throws
+      # otherwise. No request is made to either during the build.
+      NEXT_PUBLIC_API_URL: http://localhost:4000
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
+      - run: npm run build
